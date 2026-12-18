@@ -41,6 +41,7 @@ python3 -u build-system/Make/Make.py \
     --configurationPath="$configuration_path" \
     --codesigningInformationPath=build-system/fake-codesigning \
     --configuration=release_arm64 \
+    --disableProvisioningProfiles \
     --buildNumber="$build_number"
 
 if [[ -f bazel-bin/Telegram/Swiftgram.ipa ]]; then

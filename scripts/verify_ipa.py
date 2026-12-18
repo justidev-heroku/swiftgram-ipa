@@ -16,6 +16,9 @@ def verify_ipa(path, expected_version):
         ]
         if len(manifest) != 1:
             raise ValueError("Expected one top-level application bundle under Payload")
+        if any(name.startswith("Payload/") and name.endswith("/embedded.mobileprovision")
+               for name in archive.namelist()):
+            raise ValueError("The IPA contains an embedded provisioning profile")
 
         metadata = plistlib.loads(archive.read(str(manifest[0])))
         if not isinstance(metadata, dict):

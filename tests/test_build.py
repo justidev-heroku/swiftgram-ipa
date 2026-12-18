@@ -34,6 +34,15 @@ def test_verifies_arm64_payload(tmp_path):
     assert verify_ipa(ipa, "13.2.1") == ("ph.telegra.Telegraph", "13.2.1")
 
 
+def test_rejects_embedded_profile(tmp_path):
+    ipa = tmp_path / "Swiftgram.ipa"
+    make_ipa(ipa)
+    with ZipFile(ipa, "a") as archive:
+        archive.writestr("Payload/Swiftgram.app/PlugIns/Share.appex/embedded.mobileprovision", b"sample")
+    with pytest.raises(ValueError, match="embedded provisioning profile"):
+        verify_ipa(ipa, "13.2.1")
+
+
 @pytest.mark.parametrize(
     ("plist", "header", "message"),
     [
@@ -88,6 +97,7 @@ def test_build_script_collects_output_from_bazel(tmp_path, configured):
         "from pathlib import Path\n"
         "import json, shutil, sys\n"
         "assert '--configuration=release_arm64' in sys.argv\n"
+        "assert '--disableProvisioningProfiles' in sys.argv\n"
         "path = next(arg.split('=', 1)[1] for arg in sys.argv if arg.startswith('--configurationPath='))\n"
         f"assert json.loads(Path(path).read_text())['sg_config'] == {configured or ''!r}\n"
         "assert json.loads(Path(path).read_text())['bundle_id'] == 'ph.telegra.Telegraph'\n"
