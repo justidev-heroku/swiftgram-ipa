@@ -92,12 +92,29 @@ def test_build_script_collects_output_from_bazel(tmp_path, configured):
         config["sg_config"] = configured
     (make_dir.parent / "appstore-configuration.json").write_text(json.dumps(config))
     (make_dir.parent / "template_minimal_development_configuration.json").write_text('{"sg_config":""}')
-    (make_dir / "ImportCertificates.py").write_text("pass\n")
+    (source / ".bazelrc").write_text("build --verbose_failures\n")
+    partial = make_dir.parent / "bazel-rules/rules_apple/apple/internal/partials/provisioning_profile.bzl"
+    partial.parent.mkdir(parents=True)
+    partial.write_text(
+        '        rule_label):\n'
+        '    """Implementation for the provisioning profile partial."""\n\n'
+        '    if not profile_artifact:\n'
+        '        fail(\n'
+        '            "\\n".join([\n'
+        '                "ERROR: In {}:".format(str(rule_label)),\n'
+        '                "Building for device, but no provisioning_profile attribute was set.",\n'
+        '            ]),\n'
+        '        )\n\n'
+        '    # Create intermediate file with proper name for the binary.\n'
+        '    intermediate_file = intermediates.file(\n'
+    )
     (make_dir / "Make.py").write_text(
         "from pathlib import Path\n"
         "import json, shutil, sys\n"
         "assert '--configuration=release_arm64' in sys.argv\n"
         "assert '--disableProvisioningProfiles' in sys.argv\n"
+        "assert 'build --features=disable_legacy_signing' in Path('.bazelrc').read_text()\n"
+        f"assert 'return struct(bundle_files = [])' in Path({str(partial.relative_to(source))!r}).read_text()\n"
         "path = next(arg.split('=', 1)[1] for arg in sys.argv if arg.startswith('--configurationPath='))\n"
         f"assert json.loads(Path(path).read_text())['sg_config'] == {configured or ''!r}\n"
         "assert json.loads(Path(path).read_text())['bundle_id'] == 'ph.telegra.Telegraph'\n"

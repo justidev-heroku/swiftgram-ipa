@@ -3,7 +3,7 @@ set -euo pipefail
 
 source_dir=$(cd -- "${1:?Swiftgram source directory required}" && pwd)
 artifact_dir=${2:?Artifact directory required}
-verify_script="$(cd -- "$(dirname -- "$0")" && pwd)/verify_ipa.py"
+script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 mkdir -p "$artifact_dir"
 artifact_dir=$(cd -- "$artifact_dir" && pwd)
 cd -- "$source_dir"
@@ -35,7 +35,18 @@ if "sg_config" not in config:
 Path(sys.argv[1]).write_text(json.dumps(config))
 PY
 
-python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+# With legacy signing disabled, the pinned rules only need to omit the
+# profile-embedding step when the device target has no provisioning profile.
+rules_dir=build-system/bazel-rules/rules_apple
+profile_patch="$script_dir/optional-provisioning-profile.patch"
+if ! (cd "$rules_dir" && git apply --reverse --check "$profile_patch") 2>/dev/null; then
+    (cd "$rules_dir" && git apply "$profile_patch")
+fi
+signing_option='build --features=disable_legacy_signing'
+if ! grep -Fxq -- "$signing_option" .bazelrc; then
+    printf '\n%s\n' "$signing_option" >> .bazelrc
+fi
+
 python3 -u build-system/Make/Make.py \
     build \
     --configurationPath="$configuration_path" \
@@ -53,6 +64,6 @@ else
     exit 1
 fi
 
-python3 "$verify_script" "$built_ipa" "$version"
+python3 "$script_dir/verify_ipa.py" "$built_ipa" "$version"
 cp "$built_ipa" "$artifact_dir/Swiftgram-$version.ipa"
 shasum -a 256 "$artifact_dir/Swiftgram-$version.ipa"
