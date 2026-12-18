@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -71,16 +72,25 @@ def test_workflow_configured_for_pinned_macos_build():
     subprocess.run(["bash", "-n", ROOT / "scripts/build-swiftgram.sh"], check=True)
 
 
-def test_build_script_collects_output_from_bazel(tmp_path):
+@pytest.mark.parametrize("configured", [None, "публичное значение"])
+def test_build_script_collects_output_from_bazel(tmp_path, configured):
     source = tmp_path / "upstream"
     make_dir = source / "build-system/Make"
     make_dir.mkdir(parents=True)
     (source / "versions.json").write_text('{"app":"13.2.1","xcode":"27.1"}')
+    config = {"bundle_id": "ph.telegra.Telegraph"}
+    if configured is not None:
+        config["sg_config"] = configured
+    (make_dir.parent / "appstore-configuration.json").write_text(json.dumps(config))
+    (make_dir.parent / "template_minimal_development_configuration.json").write_text('{"sg_config":""}')
     (make_dir / "ImportCertificates.py").write_text("pass\n")
     (make_dir / "Make.py").write_text(
         "from pathlib import Path\n"
-        "import shutil, sys\n"
+        "import json, shutil, sys\n"
         "assert '--configuration=release_arm64' in sys.argv\n"
+        "path = next(arg.split('=', 1)[1] for arg in sys.argv if arg.startswith('--configurationPath='))\n"
+        f"assert json.loads(Path(path).read_text())['sg_config'] == {configured or ''!r}\n"
+        "assert json.loads(Path(path).read_text())['bundle_id'] == 'ph.telegra.Telegraph'\n"
         "output = Path('bazel-bin/Telegram/Swiftgram.ipa')\n"
         "output.parent.mkdir(parents=True)\n"
         "shutil.copyfile('test.ipa', output)\n"
@@ -99,3 +109,4 @@ def test_build_script_collects_output_from_bazel(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert (output / "Swiftgram-13.2.1.ipa").is_file()
+    assert not list(output.glob(".build-config.*"))
