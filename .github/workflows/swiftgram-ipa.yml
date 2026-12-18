@@ -1,0 +1,43 @@
+name: Build Swiftgram IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swiftgram-ipa
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 350
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - name: Check out the build workflow
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check out Swiftgram 13.2.1
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Swiftgram/Telegram-iOS
+          ref: b460f1d8948e725331b34981cc2a563aeeae97fd
+          path: swiftgram
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Build and verify the arm64 IPA
+        run: bash scripts/build-swiftgram.sh swiftgram "${RUNNER_TEMP}/swiftgram-artifacts"
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Swiftgram-13.2.1-arm64
+          path: ${{ runner.temp }}/swiftgram-artifacts/Swiftgram-13.2.1.ipa
+          if-no-files-found: error
+          compression-level: 0
